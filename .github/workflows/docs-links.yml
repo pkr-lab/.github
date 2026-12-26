@@ -1,0 +1,142 @@
+name: Docs-Links (wiederverwendbar)
+
+on:
+  workflow_call:
+    inputs:
+      docs-ref:
+        description: "Branch, Tag oder SHA von pkr-lab/docs, gegen den geprüft wird"
+        type: string
+        default: "main"
+      exclude:
+        description: "Zusätzliche Glob-Muster (eines je Zeile) für Dateien, die nicht geprüft werden"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  docs-links:
+    name: docs-links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout pkr-lab/docs
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pkr-lab/docs
+          ref: ${{ inputs.docs-ref }}
+          path: .pkr-lab-docs
+          persist-credentials: false
+
+      - name: Verweise auf pkr-lab/docs prüfen
+        env:
+          DOCS_DIR: .pkr-lab-docs
+          EXCLUDE: ${{ inputs.exclude }}
+        run: |
+          python3 - <<'PY'
+          import fnmatch
+          import functools
+          import os
+          import re
+          import subprocess
+          import sys
+          from urllib.parse import unquote
+
+          URL = re.compile(r"github\.com/pkr-lab/(?:pkr-lab-)?docs/(?:blob|tree)/main(?![\w.-])(/[^\s\"'`<>\]|\\]*)?")
+          REGISTER = re.compile(r"(?<![\w/-])pkr-lab-docs:([\w.-]+/[^\s\"'`<>\]|\\)]*)")
+          SKIPPED = re.compile(r"(^|/)(CHANGELOG\.md$|(tests?|__tests__|fixtures|testdata)/)")
+          FENCE = re.compile(r"^\s*(```|~~~)")
+          HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
+          HTML_ID = re.compile(r"""<a\s+[^>]*(?:id|name)=["']([^"']+)["']""", re.I)
+
+          docs = os.path.abspath(os.environ["DOCS_DIR"])
+          exclude = os.environ.get("EXCLUDE", "").split()
+
+
+          def trim(target):
+              while target:
+                  if target[-1] in ".,:;!?*}…" or (target[-1] == ")" and target.count(")") > target.count("(")):
+                      target = target[:-1]
+                  else:
+                      break
+              return target
+
+
+          def slug(heading):
+              h = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading)
+              h = re.sub(r"<[^>]+>", "", h)
+              h = re.sub(r"[`*~]", "", h).strip().lower()
+              return re.sub(r"[^\w\- ]", "", h).replace(" ", "-")
+
+
+          @functools.cache
+          def anchors(path):
+              seen, result, fenced = {}, set(), False
+              with open(path, encoding="utf-8") as fh:
+                  for line in fh:
+                      if FENCE.match(line):
+                          fenced = not fenced
+                          continue
+                      if fenced:
+                          continue
+                      result.update(m.group(1).lower() for m in HTML_ID.finditer(line))
+                      heading = HEADING.match(line)
+                      if heading:
+                          base = slug(heading.group(1))
+                          n = seen.get(base, 0)
+                          seen[base] = n + 1
+                          result.add(base if n == 0 else f"{base}-{n}")
+              return result
+
+
+          def problem(target):
+              path, _, anchor = target.partition("#")
+              path = unquote(path.partition("?")[0]).strip("/")
+              dest = os.path.normpath(os.path.join(docs, path))
+              if not (dest == docs or dest.startswith(docs + os.sep)) or not os.path.exists(dest):
+                  return "Ziel fehlt"
+              if not anchor:
+                  return None
+              if os.path.isdir(dest):
+                  dest = os.path.join(dest, "README.md")
+              if not dest.endswith(".md"):
+                  return None
+              if not os.path.isfile(dest) or unquote(anchor).lower() not in anchors(dest):
+                  return "Anker fehlt"
+              return None
+
+
+          files = subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")
+          checked, broken = 0, 0
+          for name in files:
+              if not name or SKIPPED.search(name) or any(fnmatch.fnmatch(name, p) for p in exclude):
+                  continue
+              if os.path.islink(name) or not os.path.isfile(name):
+                  continue
+              with open(name, "rb") as fh:
+                  data = fh.read()
+              if b"\0" in data:
+                  continue
+              for lineno, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
+                  targets = [m.group(1) or "" for m in URL.finditer(line)]
+                  targets += [m.group(1) for m in REGISTER.finditer(line)]
+                  for target in map(trim, targets):
+                      if "{" in target or "$" in target:
+                          continue
+                      checked += 1
+                      reason = problem(target)
+                      if reason:
+                          broken += 1
+                          shown = target.lstrip("/")
+                          if os.environ.get("GITHUB_ACTIONS"):
+                              print(f"::error file={name},line={lineno}::{reason}: {shown}")
+                          else:
+                              print(f"{name}:{lineno}: {reason}: {shown}")
+          print(f"{checked} Verweise auf pkr-lab/docs geprüft, {broken} kaputt")
+          sys.exit(1 if broken else 0)
+          PY

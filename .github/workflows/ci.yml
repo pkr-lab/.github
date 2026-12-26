@@ -110,3 +110,36 @@ jobs:
         uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docs-links:
+    name: Docs-Links-Prüfung
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Gültige und kaputte Verweise
+        run: |
+          sed -n "/<<'PY'/,/^ *PY$/p" .github/workflows/docs-links.yml | sed '1d;$d;s/^          //' > "$RUNNER_TEMP/docs-links.py"
+          mkdir -p "$RUNNER_TEMP/repo/tests" "$RUNNER_TEMP/docs/capulus"
+          printf '## Über uns\n\n~~~\n## Im Block\n~~~\n' > "$RUNNER_TEMP/docs/capulus/a.md"
+          cd "$RUNNER_TEMP/repo"
+          git init -q
+          base=https://github.com/pkr-lab/docs/blob/main/capulus
+          old=https://github.com/pkr-lab/pkr-lab-docs/blob/main/capulus
+          printf '%s\n' "[ok]($base/a.md#über-uns)." "$old/a.md" "runbook: pkr-lab-docs:capulus/a.md#über-uns" > ok.md
+          printf '%s\n' "$base/fehlt.md" "$base/a.md#im-block" "runbook: pkr-lab-docs:capulus/a.md#fehlt" "runbook: pkr-lab-docs:capulus-core/a.md" > kaputt.md
+          printf '%s\n' "$base/fehlt.md" > CHANGELOG.md
+          cp CHANGELOG.md tests/fixture.md
+          git add -A
+          status=0
+          out=$(GITHUB_ACTIONS='' DOCS_DIR="$RUNNER_TEMP/docs" python3 "$RUNNER_TEMP/docs-links.py") || status=$?
+          echo "$out"
+          diff <(printf '%s\n' \
+            "kaputt.md:1: Ziel fehlt: capulus/fehlt.md" \
+            "kaputt.md:2: Anker fehlt: capulus/a.md#im-block" \
+            "kaputt.md:3: Anker fehlt: capulus/a.md#fehlt" \
+            "kaputt.md:4: Ziel fehlt: capulus-core/a.md" \
+            "7 Verweise auf pkr-lab/docs geprüft, 4 kaputt") <(printf '%s\n' "$out")
+          test "$status" -eq 1
