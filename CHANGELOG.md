@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/pkr-lab/.github/compare/v1.2.1...v1.3.0) (2026-12-26)
+
+### Features
+
+* **docs-links:** Verweise auf pkr-lab/docs prüfen ([6c6fdaa](https://github.com/pkr-lab/.github/commit/6c6fdaa04f657054895e2db4d2355b15ab99f402))
+
 ## [1.2.1](https://github.com/pkr-lab/.github/compare/v1.2.0...v1.2.1) (2026-11-15)
 
 ### Bug Fixes
