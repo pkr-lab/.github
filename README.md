@@ -1,6 +1,6 @@
 # .github
 
-Zentrale, wiederverwendbare GitHub-Workflows für alle Repos von pkr-lab: automatische Releases aus Conventional Commits eine Prüfung der Commit-Nachrichten auf Pull Requests und eine Prüfung der Verweise auf pkr-lab/docs. Dazu ein lokaler `commit-msg`-Hook.
+Zentrale, wiederverwendbare GitHub-Workflows für alle Repos von pkr-lab: automatische Releases aus Conventional Commits eine Prüfung der Commit-Nachrichten auf Pull Requests und eine Prüfung der Verweise auf pkr-lab/docs, außerdem der GitLab-Mirror. Dazu ein lokaler `commit-msg`-Hook.
 
 ## Quickstart
 
@@ -65,6 +65,36 @@ permissions:
 jobs:
   docs-links:
     uses: pkr-lab/.github/.github/workflows/docs-links.yml@<commit-sha> # <version>
+```
+
+GitLab-Mirror (`.github/workflows/mirror-gitlab.yml`):
+
+```yaml
+name: Mirror to GitLab
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  delete: {}
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab
+  cancel-in-progress: true
+
+jobs:
+  mirror:
+    uses: pkr-lab/.github/.github/workflows/mirror-gitlab.yml@<commit-sha> # <version>
+    secrets:
+      GITLAB_MIRROR_REMOTE: ${{ secrets.GITLAB_MIRROR_REMOTE }}
+      GITLAB_MIRROR_USER: ${{ secrets.GITLAB_MIRROR_USER }}
+      GITLAB_MIRROR_TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
 ```
 
 Lokaler Hook: `hooks/commit-msg` nach `.githooks/commit-msg` kopieren, ausführbar halten (`chmod +x .githooks/commit-msg`) und mit `git config core.hooksPath .githooks` einschalten.
