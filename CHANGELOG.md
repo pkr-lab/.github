@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/pkr-lab/.github/compare/v1.3.0...v1.4.0) (2026-12-26)
+
+### Features
+
+* **mirror-gitlab:** gemeinsamen GitLab-Mirror anlegen ([9e93a5a](https://github.com/pkr-lab/.github/commit/9e93a5afd143a9854e871f007b9f594cee67beb2))
+
 ## [1.3.0](https://github.com/pkr-lab/.github/compare/v1.2.1...v1.3.0) (2026-12-26)
 
 ### Features
